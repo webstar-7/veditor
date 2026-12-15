@@ -1189,7 +1189,8 @@ async function openLib(tab){
         h('div',{class:'lbtns'},h('button',{class:'btn pri',text:'Download',onclick:()=>download(cur)}),
           canShare([cur])?h('button',{class:'btn',text:'Share (WhatsApp…)',onclick:()=>share([cur])}):null,
           h('button',{class:'btn',text:'Use in a new edit',title:'Adds this video to the media list',onclick:async()=>{const r=cur;close();await useInProject(r);}})),
-        smallEst(cur)<cur.size*0.85?h('div',{class:'lbtns'},h('button',{class:'btn',text:'Make smaller for WhatsApp (about '+mb(smallEst(cur))+')',title:'Saves a 480p copy; the original stays',onclick:async()=>{const out=await shrink(cur);if(out){vids=(await dbAll('vids')).sort((a,b)=>b.t-a.t);cur=vids.find(v=>v.id===out.id)||cur;draw();}}})):h('p',{class:'tiny',text:'Already small enough for WhatsApp.'}));
+        h('div',{class:'lbtns'},h('button',{class:'btn',style:'border-color:#25d366',text:'📉 Make smaller for WhatsApp',title:'Saves a 480p copy; the original stays',onclick:async()=>{const out=await shrink(cur);if(out){vids=(await dbAll('vids')).sort((a,b)=>b.t-a.t);cur=vids.find(v=>v.id===out.id)||cur;draw();}}})),
+        h('p',{class:'tiny',text:smallEst(cur)<cur.size*0.85?'The smaller copy will be about '+mb(smallEst(cur))+'. The original stays.':'This one is already small ('+mb(cur.size)+'); a smaller copy would not save much.'}));
       if(cur.size>MAXUP)sd.append(h('p',{class:'tiny',text:'Over 50 MB, so it stays on this device only. Use Back up / move to carry it.'}));
     }else{
       sd.append(cur.thumb?h('img',{src:cur.thumb,alt:'',style:'width:100%;border-radius:8px'}):'',h('div',{class:'nm2',text:cur.name||'My video'}),
@@ -1208,7 +1209,8 @@ async function openLib(tab){
 $('bLib').onclick=()=>openLib('v');
 window.libAfterExport=async(box,blob,meta)=>{
   const row=h('div',{class:'tiny',style:'margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap'});box.querySelector('.mbtn').before(row);
-  const put=async()=>{row.textContent='Saving to the library…';try{await saveVideo(blob,meta);row.textContent='';row.append('Saved to the library ✓ ',h('button',{class:'btn sm',text:'Open library',onclick:()=>{box.closest('.ov').remove();openLib('v');}}));}catch(e){row.textContent='Could not save to the library (this browser\'s storage is full or blocked). Download it instead.';}};
+  const small=rec=>h('button',{class:'btn sm',style:'border-color:#25d366',text:'📉 Make smaller for WhatsApp',onclick:async()=>{box.closest('.ov').remove();await shrink(rec);openLib('v');}});
+  const put=async()=>{row.textContent='Saving to the library…';try{const rec=await saveVideo(blob,meta);row.textContent='';row.append('Saved to the library ✓ ',h('button',{class:'btn sm',text:'Open library',onclick:()=>{box.closest('.ov').remove();openLib('v');}}),small(rec));}catch(e){row.textContent='Could not save to the library (this browser\'s storage is full or blocked). Download it instead.';}};
   if(libAuto())put();else row.append(h('button',{class:'btn sm',text:'Save to library',onclick:put}));
 };
 window.libSaveProject=saveProject;
