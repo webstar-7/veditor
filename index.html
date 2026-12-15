@@ -92,6 +92,26 @@ select{max-width:100%}
 .mbox p{margin:6px 0}.mbox .tiny,.tiny{font-size:11.5px;color:var(--mute)}
 .prog{height:10px;border-radius:6px;background:#0d1424;border:1px solid var(--line);overflow:hidden;margin:10px 0}
 .prog i{display:block;height:100%;width:0;background:var(--gold)}
+/* library */
+.mbox.lib{width:min(1060px,97vw);max-height:94vh;display:flex;flex-direction:column}
+.ltabs{display:flex;gap:6px;margin-bottom:10px}
+.lbody{display:grid;grid-template-columns:1fr 300px;gap:14px;min-height:0;flex:1}
+.lmain{display:flex;flex-direction:column;min-height:0}
+.ltb{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:8px}.ltb .sp{flex:1}
+.lgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;overflow:auto;max-height:58vh;padding:2px}
+.lcard{position:relative;background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:6px;cursor:pointer}
+.lcard.cur{border-color:var(--gold)}.lcard.sel{box-shadow:0 0 0 2px var(--gold) inset}.lcard.open .nm2::after{content:" ●";color:var(--ok)}
+.lcard .th{position:relative;aspect-ratio:16/9;background:#000;border-radius:6px;overflow:hidden;display:flex;align-items:center;justify-content:center}
+.lcard .th img{width:100%;height:100%;object-fit:cover}.lcard .th .ph{font-size:28px}
+.lcard .th .dur{position:absolute;right:4px;bottom:4px;background:rgba(0,0,0,.7);color:#fff;font-size:11px;padding:1px 5px;border-radius:4px}
+.lcard .th input{position:absolute;left:5px;top:5px;width:18px;height:18px;accent-color:var(--gold)}
+.lcard input[type=text]{width:100%;margin-top:6px;background:var(--bg);border:1px solid var(--line);color:var(--text);border-radius:5px;padding:4px 6px;font-size:12.5px}
+.lcard .m{display:flex;justify-content:space-between;gap:6px;font-size:11px;color:var(--mute);margin-top:4px}
+.lcard .x{position:absolute;right:4px;top:4px;z-index:2;width:24px;height:24px;border-radius:50%;border:0;background:rgba(0,0,0,.65);color:#fff;cursor:pointer;font-size:15px;line-height:1}
+.nm2{font-weight:600;margin:8px 0 2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lside video{width:100%;max-height:300px;background:#000;border-radius:8px}
+.lbtns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+@media (max-width:760px){.lbody{grid-template-columns:1fr}.lside{order:-1}.lgrid{max-height:none;grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}.mbox.lib{max-height:none}}
 #drop{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(212,160,23,.18);border:3px dashed var(--gold);font-size:22px;z-index:60;pointer-events:none}
 #toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#000c;border:1px solid var(--line);padding:6px 14px;border-radius:8px;z-index:70;display:none;max-width:80vw}
 @media (max-width:1100px){#app{grid-template-columns:200px minmax(0,1fr) 250px}}
@@ -151,6 +171,7 @@ header .nt-by{flex:none}
   <label style="color:var(--mute)">Shape <select id="sRatio"><option>16:9</option><option>9:16</option><option>1:1</option><option>4:5</option><option>4:3</option></select></label>
   <label style="color:var(--mute)">Quality <select id="sRes"><option value="480">480p</option><option value="720" selected>720p</option><option value="1080">1080p</option></select></label>
   <button class="btn" id="bInstall" style="display:none;background:#1b2a1f;border-color:#2f6b46">Install app</button>
+  <button class="btn" id="bLib" title="Finished videos and saved projects">Library</button>
   <button class="btn pri" id="bExport">Export video</button>
 </header>
 <div id="app">
@@ -220,7 +241,7 @@ let LAY=[],DUR=0;
 
 /* ---- storage (IndexedDB): media files and the current project survive closing the browser */
 let _db=null;
-function idb(){if(_db)return _db;return _db=new Promise((res,rej)=>{try{const r=indexedDB.open('nyansatek_video',1);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains('media'))d.createObjectStore('media',{keyPath:'id'});if(!d.objectStoreNames.contains('proj'))d.createObjectStore('proj');};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);}catch(e){rej(e);}});}
+function idb(){if(_db)return _db;return _db=new Promise((res,rej)=>{try{const r=indexedDB.open('nyansatek_video',2);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains('vids'))d.createObjectStore('vids',{keyPath:'id'});if(!d.objectStoreNames.contains('projs'))d.createObjectStore('projs',{keyPath:'id'});if(!d.objectStoreNames.contains('media'))d.createObjectStore('media',{keyPath:'id'});if(!d.objectStoreNames.contains('proj'))d.createObjectStore('proj');};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);}catch(e){rej(e);}});}
 async function dbPut(store,val,key){try{const d=await idb();return await new Promise((res,rej)=>{const tx=d.transaction(store,'readwrite');tx.objectStore(store).put(val,key);tx.oncomplete=res;tx.onerror=()=>rej(tx.error);});}catch(e){return false;}}
 async function dbAll(store){try{const d=await idb();return await new Promise(res=>{const out=[],c=d.transaction(store).objectStore(store).openCursor();c.onsuccess=()=>{const x=c.result;if(x){out.push(x.value);x.continue();}else res(out);};c.onerror=()=>res(out);});}catch(e){return [];}}
 async function dbGet(store,key){try{const d=await idb();return await new Promise(res=>{const q=d.transaction(store).objectStore(store).get(key);q.onsuccess=()=>res(q.result);q.onerror=()=>res(null);});}catch(e){return null;}}
@@ -788,7 +809,7 @@ async function exportVideo(){
   box.querySelector('#xc').onclick=()=>{cancelled=true;cleanup();try{if(rec.state!=='inactive')rec.stop();}catch(e){}ov.remove();};
   S.exporting=true;S.exp={cv:cvx,x};if(MON)MON.gain.value=0;
   try{if(navigator.wakeLock)S.wl=await navigator.wakeLock.request('screen');}catch(e){}
-  S.t=0;S.dirty=true;
+  S.t=0;S.dirty=true;S.expThumb='';
   await new Promise(r=>setTimeout(r,700)); // let the first frames load
   if(cancelled)return;
   rec.onstop=()=>{
@@ -798,10 +819,11 @@ async function exportVideo(){
     box.innerHTML=`<h2>Your video is ready</h2><p>${esc(name)}.${ext} · ${(blob.size/1048576).toFixed(1)} MB · ${fmt(DUR,0)} long</p><p class="tiny">${ext==='webm'?'This browser saves WebM. It plays in Chrome, Edge, Firefox, VLC and most phones; for WhatsApp or TikTok you may want to convert it to MP4 with any free converter, or export from Chrome/Edge where MP4 is available.':'MP4 plays on phones, WhatsApp and most apps.'}</p><div class="mbtn"><button class="btn" id="xo">Close</button><a class="btn pri" id="xd" download="${esc(name)}.${ext}" href="${url}" style="text-decoration:none">Download</a></div>`;
     box.querySelector('#xo').onclick=()=>ov.remove();
     S.lastExport={url,ext,size:blob.size,type};
+    if(window.libAfterExport)libAfterExport(box,blob,{name:P.name||name,dur:DUR,w:W,h:H,thumb:S.expThumb||(P.clips[0]&&M[P.clips[0].mid]?M[P.clips[0].mid].thumb:'')});
   };
   S.onEnd=()=>{setTimeout(()=>{cleanup();try{rec.stop();}catch(e){}},400);};
   rec.start(500);startPlay();
-  timer=setInterval(()=>{const p=clamp(S.t/DUR,0,1),el=box.querySelector('#xp');if(el){el.style.width=(p*100)+'%';box.querySelector('#xt').textContent=Math.round(p*100)+'%  ·  '+fmt(S.t,0)+' of '+fmt(DUR,0);}},250);
+  timer=setInterval(()=>{if(!S.expThumb&&S.t>=Math.min(1.5,DUR*.3))try{S.expThumb=thumbFrom(cvx,W,H);}catch(e){}const p=clamp(S.t/DUR,0,1),el=box.querySelector('#xp');if(el){el.style.width=(p*100)+'%';box.querySelector('#xt').textContent=Math.round(p*100)+'%  ·  '+fmt(S.t,0)+' of '+fmt(DUR,0);}},250);
 }
 
 /* ================================================================ wiring */
@@ -820,7 +842,9 @@ $('bSplit').onclick=splitAt;$('bDup').onclick=dupSel;$('bDel').onclick=delSel;$(
 $('bSnap').onclick=()=>{S.snap=!S.snap;$('bSnap').classList.toggle('on',S.snap);};
 $('bUndo').onclick=undo;$('bRedo').onclick=redo;$('bExport').onclick=exportVideo;
 $('bNew').onclick=async()=>{
-  const r=await ask('Start a new video?','<p>This clears the timeline and removes the imported files from this browser. Exported videos you downloaded are not affected.</p>',[{l:'Cancel'},{l:'Start new',cls:'pri'}]);if(r!==1)return;
+  const busy=P.clips.length||P.music.length||P.texts.length;
+  const r=await ask('Start a new video?','<p>This clears the timeline and the media list. Videos in the Library are not affected.</p>'+(busy?'<p class="tiny">Want to come back to this one later? Save it to the Library first.</p>':''),busy?[{l:'Cancel'},{l:'Save to Library, then new'},{l:'Start new',cls:'pri'}]:[{l:'Cancel'},{l:'Start new',cls:'pri'}]);
+  if(!r)return;if(busy&&r===1&&!(window.libSaveProject&&await libSaveProject(true)))return;
   stopPlay();Object.values(M).forEach(m=>{try{URL.revokeObjectURL(m.url);}catch(e){}});for(const k in M)delete M[k];await dbClear('media');
   P=newProject();S.sel=null;S.t=0;relayout();gcEls();histReset();autosave();renderAll();
 };
@@ -886,6 +910,269 @@ S.snap=true;$('bSnap').classList.add('on');S.dirty=true;
   const ios=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   if(ios&&!standalone()){btn.style.display='';btn.onclick=()=>ask('Install on iPhone / iPad','<p>In Safari, tap the <b>Share</b> button, then <b>Add to Home Screen</b>.</p>',[{l:'OK',cls:'pri'}]);}
   if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol))addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+})();
+</script>
+<script>
+'use strict';
+/* ================================================================ VIDEO LIBRARY: finished videos and saved projects.
+   Kept in this browser (works offline); finished videos also sync to the cloud with the studio login, like Passport and Fullbody. */
+(function(){
+const AK='vd_libauto',MAXUP=50*1048576;
+const libAuto=()=>{try{return localStorage.getItem(AK)!=='0';}catch(e){return true;}};
+const setAuto=v=>{try{localStorage.setItem(AK,v?'1':'0');}catch(e){}};
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist();}catch(e){}
+const nid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+const when=t=>{const d=new Date(t),p=n=>String(n).padStart(2,'0');return p(d.getDate())+'/'+p(d.getMonth()+1)+' '+p(d.getHours())+':'+p(d.getMinutes());};
+const mb=b=>(b/1048576).toFixed(b<10485760?1:0)+' MB';
+const extOf=m=>/mp4/.test(m||'')?'mp4':'webm';
+const safe=s=>(s||'video').replace(/[^\w\- ]+/g,'').trim()||'video';
+async function refreshCount(){const n=(await dbAll('vids')).length;$('bLib').textContent='Library'+(n?' ('+n+')':'');}
+
+/* ---- finished videos */
+async function saveVideo(blob,meta){
+  const rec={id:nid('v'),t:Date.now(),name:meta.name||'My video',blob,dur:meta.dur||0,w:meta.w||0,h:meta.h||0,size:blob.size,mime:(blob.type||'video/webm').split(';')[0],thumb:meta.thumb||''};
+  if((await dbPut('vids',rec))===false)throw new Error('storage');
+  refreshCount();
+  if(signedIn())cloudPush(rec).then(()=>{cloud.status='Saved to the cloud.';cloudUI();}).catch(()=>{});
+  return rec;
+}
+function download(rec,fname){const a=h('a',{href:URL.createObjectURL(rec.blob),download:fname||safe(rec.name)+'.'+extOf(rec.mime)});document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},2000);}
+const fileOf=rec=>new File([rec.blob],safe(rec.name)+'.'+extOf(rec.mime),{type:rec.mime});
+const canShare=recs=>{try{return !!(navigator.canShare&&navigator.canShare({files:recs.map(fileOf)}));}catch(e){return false;}};
+async function share(recs){try{await navigator.share({files:recs.map(fileOf),title:recs.length===1?recs[0].name:'Videos'});}catch(e){if(e&&e.name!=='AbortError')toast('Sharing did not work here. Use Download instead.');}}
+
+/* ---- saved projects: the timeline plus every file it uses, so it can be reopened and edited later */
+async function saveProject(silent){
+  if(!P.clips.length&&!P.music.length&&!P.texts.length){if(!silent)toast('The timeline is empty: nothing to save yet.');return null;}
+  const used=new Set([...P.clips.map(c=>c.mid),...P.music.map(m=>m.mid)]);
+  const media=Object.values(M).filter(m=>used.has(m.id)).map(m=>({id:m.id,name:m.name,type:m.type,blob:m.blob,dur:m.dur,w:m.w,h:m.h,thumb:m.thumb,peaks:m.peaks}));
+  const first=P.clips[0]&&M[P.clips[0].mid];
+  if(!P.libId)P.libId=nid('p');
+  const rec={id:P.libId,t:Date.now(),name:P.name||'My video',proj:JSON.parse(JSON.stringify(P)),media,thumb:first?first.thumb:'',dur:DUR,clips:P.clips.length};
+  if((await dbPut('projs',rec))===false){toast('Could not save: this browser\'s storage is full or blocked.',4000);return null;}
+  autosave();if(!silent)toast('Project saved to the library. Open it any time from Library → Saved projects.');
+  return rec;
+}
+async function openProject(rec){
+  stopPlay();
+  P.clips=[];P.music=[];gcEls();for(const k in IMG)delete IMG[k];
+  Object.values(M).forEach(m=>{try{URL.revokeObjectURL(m.url);}catch(e){}});for(const k in M)delete M[k];
+  await dbClear('media');
+  for(const m of rec.media){M[m.id]=Object.assign({},m,{url:URL.createObjectURL(m.blob)});await dbPut('media',Object.assign({},m));}
+  P=Object.assign(newProject(),JSON.parse(JSON.stringify(rec.proj)));P.libId=rec.id;
+  S.sel=null;S.t=0;relayout();gcEls();histReset();autosave();renderAll();
+  toast('Opened “'+rec.name+'”.');
+}
+async function useInProject(rec){
+  const added=await importFiles([fileOf(rec)]);
+  if(added.length)toast('“'+rec.name+'” is in the media list. Press + to put it on the timeline.',3500);
+}
+
+/* ---- cloud sync (Supabase, nyansatek-misc): finished videos up to 50 MB; copies older than 30 days are removed from the cloud only */
+const SB_URL='https://uhjqhclfjqjbnaqqeutt.supabase.co',SB_KEY='sb_publishable_Qdy6DDmex9k62up4G-PoOw_HJox3e6p',BUCKET='video-library',RETAIN_DAYS=30,SK='vd_sb',DK='vd_cdel';
+const jget=(k,d)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):d;}catch(e){return d;}},jset=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}};
+const cloud={status:'',busy:false};
+const signedIn=()=>!!jget(SK,null);
+async function sbToken(){
+  let ss=jget(SK,null);if(!ss)throw new Error('not signed in');
+  if(ss.exp-60>Date.now()/1000)return ss.access;
+  const r=await fetch(SB_URL+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:ss.refresh})});
+  if(!r.ok){if(r.status>=400&&r.status<500)localStorage.removeItem(SK);throw new Error('session expired');}
+  const j=await r.json();ss={access:j.access_token,refresh:j.refresh_token,exp:Math.floor(Date.now()/1000)+(j.expires_in||3600),email:ss.email};jset(SK,ss);return ss.access;
+}
+async function sbFetch(path,opt){opt=opt||{};const t=await sbToken();opt.headers=Object.assign({apikey:SB_KEY,Authorization:'Bearer '+t},opt.headers||{});return fetch(SB_URL+path,opt);}
+async function sbSignIn(email,pw){
+  const r=await fetch(SB_URL+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify({email,password:pw})});
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error_description||j.msg||'Sign-in failed');
+  jset(SK,{access:j.access_token,refresh:j.refresh_token,exp:Math.floor(Date.now()/1000)+(j.expires_in||3600),email});
+}
+const okr=async(r,what)=>{if(!r.ok){const t=await r.text().catch(()=>'');throw new Error(what+' '+r.status+' '+t.slice(0,120));}return r;};
+const pathOf=rec=>rec.id+'.'+extOf(rec.mime);
+async function cloudPush(rec){
+  if(rec.size>MAXUP)return false;
+  await okr(await sbFetch('/storage/v1/object/'+BUCKET+'/'+pathOf(rec),{method:'POST',headers:{'Content-Type':rec.mime,'x-upsert':'true'},body:rec.blob}),'upload');
+  await okr(await sbFetch('/rest/v1/vd_videos?on_conflict=id',{method:'POST',headers:{'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=minimal'},
+    body:JSON.stringify({id:rec.id,made_at:new Date(rec.t).toISOString(),name:rec.name||'',dur:rec.dur,w:rec.w,h:rec.h,size:rec.size,mime:rec.mime,path:pathOf(rec),thumb:rec.thumb||''})}),'save');
+  return true;
+}
+async function cloudRename(rec){await okr(await sbFetch('/rest/v1/vd_videos?id=eq.'+encodeURIComponent(rec.id),{method:'PATCH',headers:{'Content-Type':'application/json',Prefer:'return=minimal'},body:JSON.stringify({name:rec.name||''})}),'rename');}
+async function cloudDelete(id,path){
+  await okr(await sbFetch('/storage/v1/object/'+BUCKET,{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({prefixes:[path||id+'.mp4',id+'.webm']})}),'remove file');
+  await okr(await sbFetch('/rest/v1/vd_videos?id=eq.'+encodeURIComponent(id),{method:'DELETE'}),'remove row');
+}
+async function cloudForget(rec){
+  if(!signedIn())return;
+  try{await cloudDelete(rec.id,pathOf(rec));}catch(e){const d=jget(DK,[]);if(!d.includes(rec.id)){d.push(rec.id);jset(DK,d);}}
+}
+async function cloudSync(){
+  if(!signedIn()||cloud.busy)return;
+  if(navigator.onLine===false){cloud.status='Offline: will sync when the internet is back.';cloudUI();return;}
+  cloud.busy=true;cloud.status='Syncing…';cloudUI();
+  try{
+    const dels=jget(DK,[]),left=[];
+    for(const id of dels){try{await cloudDelete(id);}catch(e){left.push(id);}}jset(DK,left);
+    const cut=Date.now()-RETAIN_DAYS*86400000;
+    let remote=await (await okr(await sbFetch('/rest/v1/vd_videos?select=id,made_at,name,dur,w,h,size,mime,path,thumb&order=made_at.desc&limit=1000'),'list')).json();
+    for(const m of remote.filter(m=>new Date(m.made_at).getTime()<cut)){try{await cloudDelete(m.id,m.path);}catch(e){}}
+    remote=remote.filter(m=>new Date(m.made_at).getTime()>=cut);
+    const local=await dbAll('vids'),rids=new Set(remote.map(m=>m.id)),lids=new Set(local.map(r=>r.id));
+    let up=0,down=0,big=0;
+    for(const r of local){if(rids.has(r.id)||r.t<cut||left.includes(r.id))continue;if(r.size>MAXUP){big++;continue;}await cloudPush(r);up++;}
+    for(const m of remote){
+      if(lids.has(m.id)||left.includes(m.id))continue;
+      const fb=await (await okr(await sbFetch('/storage/v1/object/authenticated/'+BUCKET+'/'+m.path),'download')).blob();
+      await dbPut('vids',{id:m.id,t:new Date(m.made_at).getTime(),name:m.name||'',blob:fb.type?fb:new Blob([fb],{type:m.mime}),dur:+m.dur||0,w:m.w||0,h:m.h||0,size:fb.size,mime:m.mime||fb.type,thumb:m.thumb||''});down++;}
+    // keep names the same everywhere
+    const rmap={};remote.forEach(m=>rmap[m.id]=m);
+    for(const r of local){const m=rmap[r.id];if(m&&(m.name||'')!==(r.name||'')){if(r.renamed){try{await cloudRename(r);delete r.renamed;await dbPut('vids',r);}catch(e){}}else{r.name=m.name||'';await dbPut('vids',r);}}}
+    cloud.status=`Synced ${new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}${up||down?` (↑${up} ↓${down})`:''}${big?` · ${big} over 50 MB kept on this device only`:''}.`;
+    await refreshCount();if(cloud.onSynced)cloud.onSynced();
+  }catch(e){cloud.status=navigator.onLine===false?'Offline: will sync later.':'Sync problem: '+e.message;}
+  cloud.busy=false;cloudUI();
+}
+function cloudHtml(){
+  const ss=jget(SK,null),pend=jget(DK,[]).length;
+  return ss?`<b>Cloud:</b> ${esc(ss.email)} · ${esc(cloud.status||'signed in')}${pend?` (${pend} deletion(s) waiting)`:''} <button class="btn sm" id="cSync">Sync now</button> <button class="btn sm" id="cOut">Sign out</button>`
+    :`<b>Cloud:</b> not signed in (videos are only on this device) <button class="btn sm pri" id="cIn">Sign in…</button>`;
+}
+function cloudUI(){const el=document.getElementById('lCloud');if(!el)return;el.innerHTML=cloudHtml();const g=id=>document.getElementById(id);
+  if(g('cSync'))g('cSync').onclick=()=>cloudSync();
+  if(g('cOut'))g('cOut').onclick=()=>{localStorage.removeItem(SK);cloud.status='';cloudUI();};
+  if(g('cIn'))g('cIn').onclick=cloudSignIn;}
+async function cloudSignIn(){
+  const r=await ask('Cloud sign-in','<p>Sign in with the studio login (the same one as Passport and Fullbody). Finished videos then follow you to any laptop or phone.</p><input type="email" id="ce" placeholder="Email" style="width:100%;margin-bottom:8px"><input type="password" id="cp" placeholder="Password" style="width:100%">',
+    [{l:'Cancel'},{l:'Sign in',cls:'pri',fn:b=>{const e=b.querySelector('#ce').value.trim(),p=b.querySelector('#cp').value;if(!e||!p)return false;return {e,p};}}]);
+  if(!r||!r.e)return;
+  try{await sbSignIn(r.e,r.p);cloud.status='';cloudUI();cloudSync();}catch(e){alert(e.message);}
+}
+addEventListener('online',()=>cloudSync());
+setInterval(()=>{if(signedIn())cloudSync();},180000);
+setTimeout(()=>cloudSync(),3000);
+
+/* ---- back up / move: one file with every video and project (built from the files themselves, so big videos are fine) */
+async function backup(){
+  const vids=await dbAll('vids'),projs=await dbAll('projs'),parts=[],meta={app:'vd-backup',v:1,made:new Date().toISOString(),vids:[],projs:[]};let off=0;
+  const add=b=>{const at=off;parts.push(b);off+=b.size;return [at,b.size,b.type];};
+  for(const r of vids){const {blob,...m}=r;meta.vids.push(Object.assign(m,{b:add(blob)}));}
+  for(const p of projs){meta.projs.push({id:p.id,t:p.t,name:p.name,proj:p.proj,thumb:p.thumb,dur:p.dur,clips:p.clips,media:p.media.map(x=>{const {blob,...m}=x;return Object.assign(m,{b:add(blob)});})});}
+  const head=new TextEncoder().encode(JSON.stringify(meta)),len=new Uint8Array(4);new DataView(len.buffer).setUint32(0,head.length);
+  const file=new Blob([new TextEncoder().encode('VDLB'),len,head,...parts],{type:'application/octet-stream'});
+  const st=new Date().toISOString().slice(0,16).replace(/[-:T]/g,'');
+  download({blob:file},'VideoLibrary_'+st+'.vdlib');
+  toast('Backup made: '+vids.length+' video(s), '+projs.length+' project(s), '+mb(file.size)+'. Copy it to a flash drive, then use Restore on the other device.',6000);
+}
+async function restore(f){
+  try{
+    if(await f.slice(0,4).text()!=='VDLB')throw 0;
+    const n=new DataView(await f.slice(4,8).arrayBuffer()).getUint32(0),meta=JSON.parse(await f.slice(8,8+n).text()),base=8+n;
+    if(meta.app!=='vd-backup')throw 0;
+    const part=b=>{const x=f.slice(base+b[0],base+b[0]+b[1]);return new Blob([x],{type:b[2]||''});};
+    for(const m of meta.vids){const {b,...r}=m;await dbPut('vids',Object.assign(r,{blob:part(b)}));}
+    for(const p of meta.projs){p.media=p.media.map(x=>{const {b,...m}=x;return Object.assign(m,{blob:part(b)});});await dbPut('projs',p);}
+    toast('Restored '+meta.vids.length+' video(s) and '+meta.projs.length+' project(s).',4000);
+    refreshCount();if(signedIn())cloudSync();return true;
+  }catch(e){toast('That is not a Video Studio library backup file.',4000);return false;}
+}
+
+/* ---- the library window */
+async function openLib(tab){
+  let vids=(await dbAll('vids')).sort((a,b)=>b.t-a.t),projs=(await dbAll('projs')).sort((a,b)=>b.t-a.t);
+  let T=tab||'v',cur=null;const sel=new Set(),urls={};
+  const ov=h('div',{class:'ov'}),box=h('div',{class:'mbox lib'});
+  box.innerHTML=`<h2>Library</h2><div id="lCloud" class="tiny" style="margin:-4px 0 10px"></div>
+    <div class="ltabs"><button class="btn" data-t="v"></button><button class="btn" data-t="p"></button></div>
+    <div class="lbody"><div class="lmain"><div class="ltb" id="lTb"></div><div class="lgrid" id="lGrid"></div></div><div class="lside" id="lSide"></div></div>
+    <label class="tiny" style="display:flex;gap:6px;align-items:center;margin-top:10px"><input type="checkbox" id="lAuto"> Save every exported video to the library automatically</label>
+    <div class="mbtn"><button class="btn" id="lExp" title="One file with all videos and projects, to keep or carry to another device">Back up / move…</button><button class="btn" id="lImp" style="margin-right:auto">Restore…</button><input type="file" id="lImpF" hidden><button class="btn pri" id="lClose">Close</button></div>`;
+  ov.append(box);document.body.append(ov);
+  const q=id=>box.querySelector('#'+id);
+  const close=()=>{cloud.onSynced=null;Object.values(urls).forEach(u=>URL.revokeObjectURL(u));ov.remove();refreshCount();};
+  q('lClose').onclick=close;ov.onclick=e=>{if(e.target===ov)close();};
+  q('lAuto').checked=libAuto();q('lAuto').onchange=()=>setAuto(q('lAuto').checked);
+  q('lExp').onclick=backup;q('lImp').onclick=()=>q('lImpF').click();
+  q('lImpF').onchange=async()=>{const f=q('lImpF').files[0];q('lImpF').value='';if(f&&await restore(f)){vids=(await dbAll('vids')).sort((a,b)=>b.t-a.t);projs=(await dbAll('projs')).sort((a,b)=>b.t-a.t);draw();}};
+  box.querySelectorAll('.ltabs .btn').forEach(b=>b.onclick=()=>{T=b.dataset.t;cur=null;sel.clear();draw();});
+  cloud.onSynced=async()=>{vids=(await dbAll('vids')).sort((a,b)=>b.t-a.t);draw();};
+  cloudUI();
+  const urlOf=r=>urls[r.id]=urls[r.id]||URL.createObjectURL(r.blob);
+  function draw(){
+    const tb=box.querySelectorAll('.ltabs .btn');tb[0].textContent='Finished videos ('+vids.length+')';tb[1].textContent='Saved projects ('+projs.length+')';
+    tb[0].classList.toggle('on',T==='v');tb[1].classList.toggle('on',T==='p');
+    T==='v'?drawVids():drawProjs();
+  }
+  function drawVids(){
+    const tb=q('lTb'),g=q('lGrid'),chosen=vids.filter(r=>sel.has(r.id));
+    tb.innerHTML='';
+    tb.append(...[h('button',{class:'btn sm',text:'Select all',onclick:()=>{vids.forEach(r=>sel.add(r.id));draw();}}),
+      h('button',{class:'btn sm',text:'Clear',onclick:()=>{sel.clear();draw();}}),
+      h('span',{class:'tiny',text:vids.length+' saved · '+sel.size+' selected'}),h('span',{class:'sp'}),
+      h('button',{class:'btn sm',text:'Download',disabled:!sel.size,onclick:()=>chosen.forEach((r,i)=>setTimeout(()=>download(r),i*800))}),
+      canShare(chosen.length?chosen:vids.slice(0,1))?h('button',{class:'btn sm',text:'Share',disabled:!sel.size,onclick:()=>share(chosen)}):null,
+      h('button',{class:'btn sm',text:'Delete',disabled:!sel.size,onclick:async()=>{if(!confirm('Delete the '+sel.size+' selected video(s) from the library?'))return;for(const r of chosen){await dbDel('vids',r.id);cloudForget(r);}vids=vids.filter(r=>!sel.has(r.id));if(cur&&sel.has(cur.id))cur=null;sel.clear();draw();}})].filter(Boolean));
+    g.innerHTML='';
+    if(!vids.length)g.append(h('p',{class:'tiny',style:'grid-column:1/-1;font-size:13px'},'No videos yet. Press ',h('b',{text:'Export video'}),' and the finished video is kept here (or tick the box below).'));
+    for(const r of vids){
+      const c=h('div',{class:'lcard'+(sel.has(r.id)?' sel':'')+(cur&&cur.id===r.id?' cur':'')});
+      const im=r.thumb?h('img',{src:r.thumb,alt:''}):h('div',{class:'ph',text:'🎬'});
+      const tick=h('input',{type:'checkbox',title:'Select'});tick.checked=sel.has(r.id);tick.onclick=e=>{e.stopPropagation();sel.has(r.id)?sel.delete(r.id):sel.add(r.id);draw();};
+      const nm=h('input',{type:'text',maxlength:'60',placeholder:'Name'});nm.value=r.name||'';nm.onclick=e=>e.stopPropagation();
+      nm.oninput=()=>{r.name=nm.value;r.renamed=1;dbPut('vids',r);clearTimeout(r._nt);r._nt=setTimeout(()=>{if(signedIn())cloudRename(r).then(()=>{delete r.renamed;dbPut('vids',r);}).catch(()=>{});},1200);};
+      const x=h('button',{class:'x',title:'Delete this video',text:'×'});x.onclick=async e=>{e.stopPropagation();if(!confirm('Delete “'+(r.name||'this video')+'”?'))return;await dbDel('vids',r.id);cloudForget(r);vids=vids.filter(v=>v!==r);sel.delete(r.id);if(cur===r)cur=null;draw();};
+      c.append(h('div',{class:'th'},im,h('span',{class:'dur',text:fmt(r.dur,0)}),tick),x,nm,
+        h('div',{class:'m'},h('span',{text:when(r.t)}),h('span',{text:mb(r.size)+(r.size>MAXUP?' · this device':signedIn()?' · ☁':'')})));
+      c.onclick=()=>{cur=r;draw();};
+      g.append(c);
+    }
+    side();
+  }
+  function drawProjs(){
+    const tb=q('lTb'),g=q('lGrid');tb.innerHTML='';
+    tb.append(h('button',{class:'btn sm pri',text:'Save the current project',onclick:async()=>{const r=await saveProject();if(r){projs=[r,...projs.filter(p=>p.id!==r.id)];cur=r;draw();}}}),
+      h('span',{class:'tiny',text:'Saves the timeline with all its files, so you can come back and change it later.'}));
+    g.innerHTML='';
+    if(!projs.length)g.append(h('p',{class:'tiny',style:'grid-column:1/-1;font-size:13px',text:'No saved projects yet.'}));
+    for(const p of projs){
+      const c=h('div',{class:'lcard'+(cur&&cur.id===p.id?' cur':'')+(P.libId===p.id?' open':'')});
+      c.append(h('div',{class:'th'},p.thumb?h('img',{src:p.thumb,alt:''}):h('div',{class:'ph',text:'🎞'}),h('span',{class:'dur',text:fmt(p.dur,0)})),
+        h('div',{class:'nm2',text:p.name||'My video'}),
+        h('div',{class:'m'},h('span',{text:when(p.t)}),h('span',{text:p.clips+' clip'+(p.clips===1?'':'s')+(P.libId===p.id?' · open now':'')})));
+      c.onclick=()=>{cur=p;draw();};g.append(c);
+    }
+    side();
+  }
+  function side(){
+    const sd=q('lSide');sd.innerHTML='';
+    if(!cur){sd.append(h('p',{class:'tiny',text:T==='v'?'Click a video to play it here. Tick boxes to download, share or delete several at once.':'Click a project to open or delete it.'}));return;}
+    if(T==='v'){
+      const v=h('video',{controls:'',playsinline:'',src:urlOf(cur)});
+      sd.append(v,h('div',{class:'nm2',text:cur.name||'My video'}),
+        h('p',{class:'tiny',text:when(cur.t)+' · '+fmt(cur.dur,0)+' · '+(cur.w?cur.w+'×'+cur.h+' · ':'')+mb(cur.size)+' · '+extOf(cur.mime).toUpperCase()}),
+        h('div',{class:'lbtns'},h('button',{class:'btn pri',text:'Download',onclick:()=>download(cur)}),
+          canShare([cur])?h('button',{class:'btn',text:'Share (WhatsApp…)',onclick:()=>share([cur])}):null,
+          h('button',{class:'btn',text:'Use in a new edit',title:'Adds this video to the media list',onclick:async()=>{const r=cur;close();await useInProject(r);}})));
+      if(cur.size>MAXUP)sd.append(h('p',{class:'tiny',text:'Over 50 MB, so it stays on this device only. Use Back up / move to carry it.'}));
+    }else{
+      sd.append(cur.thumb?h('img',{src:cur.thumb,alt:'',style:'width:100%;border-radius:8px'}):'',h('div',{class:'nm2',text:cur.name||'My video'}),
+        h('p',{class:'tiny',text:'Saved '+when(cur.t)+' · '+cur.clips+' clips · '+fmt(cur.dur,0)+' · '+mb(cur.media.reduce((a,m)=>a+(m.blob?m.blob.size:0),0))}),
+        h('div',{class:'lbtns'},h('button',{class:'btn pri',text:P.libId===cur.id?'Reopen saved version':'Open',onclick:async()=>{
+            const p=cur,busy=P.clips.length||P.music.length||P.texts.length;
+            if(busy&&P.libId!==p.id){const a=await ask('Open “'+esc(p.name)+'”?','<p>The timeline you have open now will be replaced.</p>',[{l:'Cancel'},{l:'Save it first, then open'},{l:'Open without saving',cls:'pri'}]);if(a===0||a==null)return;if(a===1&&!(await saveProject(true)))return;}
+            close();await openProject(p);}}),
+          h('button',{class:'btn',text:'Delete',onclick:async()=>{if(!confirm('Delete the saved project “'+cur.name+'”? Finished videos are not affected.'))return;await dbDel('projs',cur.id);if(P.libId===cur.id){delete P.libId;autosave();}projs=projs.filter(x=>x!==cur);cur=null;draw();}})));
+    }
+  }
+  draw();
+}
+
+/* ---- hooks into the editor */
+$('bLib').onclick=()=>openLib('v');
+window.libAfterExport=async(box,blob,meta)=>{
+  const row=h('div',{class:'tiny',style:'margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap'});box.querySelector('.mbtn').before(row);
+  const put=async()=>{row.textContent='Saving to the library…';try{await saveVideo(blob,meta);row.textContent='';row.append('Saved to the library ✓ ',h('button',{class:'btn sm',text:'Open library',onclick:()=>{box.closest('.ov').remove();openLib('v');}}));}catch(e){row.textContent='Could not save to the library (this browser\'s storage is full or blocked). Download it instead.';}};
+  if(libAuto())put();else row.append(h('button',{class:'btn sm',text:'Save to library',onclick:put}));
+};
+window.libSaveProject=saveProject;
+refreshCount();
 })();
 </script>
 </body>
