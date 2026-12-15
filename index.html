@@ -1074,6 +1074,45 @@ async function restore(f){
   }catch(e){toast('That is not a Video Studio library backup file.',4000);return false;}
 }
 
+/* ---- make a finished video smaller (480p, low bitrate) so it fits WhatsApp: plays it once into a recorder, keeps the original */
+const SMALL_V=1100000,SMALL_A=96000;
+const smallEst=rec=>Math.round((rec.dur||0)*(SMALL_V+SMALL_A)/8*1.05);
+async function shrink(rec){
+  const mime=pickMime();
+  if(mime===null||!HTMLCanvasElement.prototype.captureStream){await ask('Cannot do this here','<p>This browser cannot record video. Please use Chrome or Edge on a computer or Android phone.</p>',[{l:'OK',cls:'pri'}]);return null;}
+  if(S.playing)stopPlay();
+  const url=URL.createObjectURL(rec.blob),v=document.createElement('video');v.src=url;v.playsInline=true;v.preload='auto';
+  await new Promise((res,rej)=>{v.onloadedmetadata=res;v.onerror=()=>rej(new Error('cannot read'));});
+  const vw=v.videoWidth||rec.w||854,vh=v.videoHeight||rec.h||480,sc=Math.min(1,480/Math.min(vw,vh));
+  const cvs=document.createElement('canvas');cvs.width=Math.round(vw*sc)&~1;cvs.height=Math.round(vh*sc)&~1;const x=cvs.getContext('2d');
+  const stream=cvs.captureStream(30);
+  const C=window.AudioContext||window.webkitAudioContext,ac=new C(),dst=ac.createMediaStreamDestination();
+  try{ac.createMediaElementSource(v).connect(dst);dst.stream.getAudioTracks().forEach(t=>stream.addTrack(t));}catch(e){}
+  let r;try{r=new MediaRecorder(stream,Object.assign({videoBitsPerSecond:SMALL_V,audioBitsPerSecond:SMALL_A},mime?{mimeType:mime}:{}));}catch(e){r=new MediaRecorder(stream);}
+  const chunks=[];r.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data);};
+  const ov=h('div',{class:'ov'}),box=h('div',{class:'mbox'});ov.style.zIndex=70;
+  box.innerHTML=`<h2>Making a smaller copy</h2><p>The video plays through once while the smaller copy is recorded (it is silent here). Keep this tab open and on screen.</p><div class="prog"><i id="sp"></i></div><p class="tiny" id="st">Starting…</p><div class="mbtn"><button class="btn" id="sc">Cancel</button></div>`;
+  ov.append(box);document.body.append(ov);
+  let cancelled=false,raf=0,wl=null;
+  try{if(navigator.wakeLock)wl=await navigator.wakeLock.request('screen');}catch(e){}
+  const draw=()=>{x.drawImage(v,0,0,cvs.width,cvs.height);const p=v.duration?v.currentTime/v.duration:0,el=box.querySelector('#sp');if(el){el.style.width=(p*100)+'%';box.querySelector('#st').textContent=Math.round(p*100)+'%  ·  '+fmt(v.currentTime,0)+' of '+fmt(rec.dur||v.duration,0);}
+    if(!v.ended&&!cancelled)raf=v.requestVideoFrameCallback?v.requestVideoFrameCallback(draw):requestAnimationFrame(draw);};
+  const done=new Promise(res=>{r.onstop=res;});
+  const finish=async()=>{try{wl&&wl.release();}catch(e){}try{ac.close();}catch(e){}URL.revokeObjectURL(url);};
+  box.querySelector('#sc').onclick=()=>{cancelled=true;try{v.pause();r.stop();}catch(e){}};
+  v.onended=()=>setTimeout(()=>{try{r.stop();}catch(e){}},300);
+  try{await ac.resume();await v.play();x.drawImage(v,0,0,cvs.width,cvs.height);r.start(500);draw();}catch(e){cancelled=true;ov.remove();await finish();toast('Could not play this video to shrink it.');return null;}
+  await done;await finish();
+  if(cancelled){ov.remove();return null;}
+  const type=(r.mimeType||mime||'video/webm').split(';')[0],blob=new Blob(chunks,{type});
+  try{
+    const out=await saveVideo(blob,{name:(rec.name||'My video')+' (small)',dur:rec.dur||v.duration,w:cvs.width,h:cvs.height,thumb:rec.thumb});
+    box.innerHTML=`<h2>Smaller copy ready</h2><p>${esc(out.name)}</p><p>${mb(rec.size)} → <b>${mb(out.size)}</b> · ${cvs.width}×${cvs.height}</p><p class="tiny">${out.size<=64*1048576?'Small enough to send as a normal WhatsApp video.':'Still large: send it in WhatsApp as a Document (up to 2 GB), or trim the video.'} The original is kept in the Library.</p><div class="mbtn"><button class="btn pri" id="so">OK</button></div>`;
+    await new Promise(res=>box.querySelector('#so').onclick=res);ov.remove();
+    return out;
+  }catch(e){ov.remove();toast('Could not save the smaller copy (this browser\'s storage is full).',4000);return null;}
+}
+
 /* ---- the library window */
 async function openLib(tab){
   let vids=(await dbAll('vids')).sort((a,b)=>b.t-a.t),projs=(await dbAll('projs')).sort((a,b)=>b.t-a.t);
@@ -1149,7 +1188,8 @@ async function openLib(tab){
         h('p',{class:'tiny',text:when(cur.t)+' · '+fmt(cur.dur,0)+' · '+(cur.w?cur.w+'×'+cur.h+' · ':'')+mb(cur.size)+' · '+extOf(cur.mime).toUpperCase()}),
         h('div',{class:'lbtns'},h('button',{class:'btn pri',text:'Download',onclick:()=>download(cur)}),
           canShare([cur])?h('button',{class:'btn',text:'Share (WhatsApp…)',onclick:()=>share([cur])}):null,
-          h('button',{class:'btn',text:'Use in a new edit',title:'Adds this video to the media list',onclick:async()=>{const r=cur;close();await useInProject(r);}})));
+          h('button',{class:'btn',text:'Use in a new edit',title:'Adds this video to the media list',onclick:async()=>{const r=cur;close();await useInProject(r);}})),
+        smallEst(cur)<cur.size*0.85?h('div',{class:'lbtns'},h('button',{class:'btn',text:'Make smaller for WhatsApp (about '+mb(smallEst(cur))+')',title:'Saves a 480p copy; the original stays',onclick:async()=>{const out=await shrink(cur);if(out){vids=(await dbAll('vids')).sort((a,b)=>b.t-a.t);cur=vids.find(v=>v.id===out.id)||cur;draw();}}})):h('p',{class:'tiny',text:'Already small enough for WhatsApp.'}));
       if(cur.size>MAXUP)sd.append(h('p',{class:'tiny',text:'Over 50 MB, so it stays on this device only. Use Back up / move to carry it.'}));
     }else{
       sd.append(cur.thumb?h('img',{src:cur.thumb,alt:'',style:'width:100%;border-radius:8px'}):'',h('div',{class:'nm2',text:cur.name||'My video'}),
